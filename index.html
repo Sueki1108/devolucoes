@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auditoria de Devoluções - ERP Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="bg-slate-50 min-h-screen font-sans">
+    <div class="container mx-auto px-4 py-6 max-w-[95%]">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-sm p-6 mb-6 border border-slate-200">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="bg-indigo-600 p-3 rounded-xl shadow-lg shadow-indigo-200 text-white">
+                        <i class="fas fa-file-shield text-2xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Análise de Impostos das Devoluções</h1>
+                        <p class="text-slate-500 text-sm">Visão consolidada de créditos de devolução.</p>
+                    </div>
+                </div>
+                <div class="flex gap-3">
+                    <div class="relative group">
+                        <button id="btn-portal-search" class="bg-orange-500 hover:bg-orange-600 text-white px-6 py-2 rounded-xl font-bold shadow-lg shadow-orange-200 transition-all flex items-center gap-2">
+                            <i class="fas fa-search"></i>
+                            BUSCAR PORTAL NFE
+                            <span id="count-total-pending" class="bg-white text-orange-600 px-2 py-0.5 rounded-full text-[10px]">0</span>
+                            <i class="fas fa-chevron-down text-[10px]"></i>
+                        </button>
+                        <!-- Menu Dropdown -->
+                        <div class="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-xl shadow-xl hidden group-hover:block z-50">
+                            <button onclick="showPendingNotes('ORIGINAL')" class="w-full text-left px-4 py-3 text-sm text-slate-700 hover:bg-orange-50 hover:text-orange-600 transition-colors flex items-center gap-3 border-b border-slate-50">
+                                <i class="fas fa-file-import text-orange-500"></i>
+                                <div class="flex-1">
+                                    <div class="flex items-center justify-between">
+                                        <div class="font-bold">Notas Referenciadas</div>
+                                        <span id="count-orig-pending" class="bg-orange-100 text-orange-600 text-[10px] px-1.5 py-0.5 rounded-full font-bold">0</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400">XMLs originais que faltam</div>
+                                </div>
+                            </button>
+                            <button onclick="showPendingNotes('RETURN')" class="w-full text-left px-4 py-3 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-600 transition-colors flex items-center gap-3">
+                                <i class="fas fa-undo text-emerald-500"></i>
+                                <div class="flex-1">
+                                    <div class="flex items-center justify-between">
+                                        <div class="font-bold">Notas de Devolução</div>
+                                        <span id="count-ret-pending" class="bg-emerald-100 text-emerald-600 text-[10px] px-1.5 py-0.5 rounded-full font-bold">0</span>
+                                    </div>
+                                    <div class="text-[10px] text-slate-400">XMLs de entrada que faltam</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="h-10 w-px bg-slate-200 mx-2"></div>
+                    <div class="flex flex-col justify-center">
+                        <span id="status-erp" class="px-3 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-400 mb-1">ERP OFF</span>
+                        <span id="status-xml" class="px-3 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-400">XMLs OFF</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Widget para Automação (Próxima Nota) -->
+        <div id="next-note-widget" class="hidden"></div>
+
+        <!-- Dashboard de Resumo -->
+        <div id="dashboard-summary" class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6 hidden">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-indigo-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Total de Devoluções</p>
+                <p id="dash-total-dev" class="text-2xl font-bold text-slate-800">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-emerald-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Crédito Validado (OK)</p>
+                <p id="dash-total-ok" class="text-2xl font-bold text-emerald-600">R$ 0,00</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-red-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Divergências Encontradas</p>
+                <p id="dash-total-error" class="text-2xl font-bold text-red-600">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 border-l-4 border-l-orange-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Aguardando Original</p>
+                <p id="dash-total-pending" class="text-2xl font-bold text-orange-500">0</p>
+            </div>
+        </div>
+
+        <!-- Sistema de Abas / Painel de Importação -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 mb-6 overflow-hidden">
+            <div class="flex border-b border-slate-100 bg-slate-50/50">
+                <button onclick="switchTab('tab-import')" id="btn-tab-import" class="px-6 py-3 text-sm font-bold text-indigo-600 border-b-2 border-indigo-600 bg-white transition-all flex items-center gap-2">
+                    <i class="fas fa-file-import"></i> 1. IMPORTAÇÃO DE ARQUIVOS
+                </button>
+                <button onclick="switchTab('tab-audit')" id="btn-tab-audit" class="px-6 py-3 text-sm font-bold text-slate-500 hover:text-indigo-600 transition-all flex items-center gap-2">
+                    <i class="fas fa-list-check"></i> 2. CONFERÊNCIA GLOBAL
+                </button>
+                <button onclick="switchTab('tab-diag')" id="btn-tab-diag" class="px-6 py-3 text-sm font-bold text-slate-500 hover:text-amber-600 transition-all flex items-center gap-2">
+                    <i class="fas fa-microscope"></i> 3. DIAGNÓSTICO ERP
+                </button>
+            </div>
+
+            <div id="tab-import" class="p-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                    <!-- 1. Registros Sage -->
+                    <div class="space-y-3">
+                        <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center">
+                            <i class="fas fa-table mr-2 text-indigo-500"></i> Registros de Entradas Sage
+                        </h2>
+                        <input type="file" id="erp-file" accept=".xlsx, .xls, .csv" class="hidden">
+                        <button id="btn-erp-file" onclick="document.getElementById('erp-file').click()" class="w-full py-6 border-2 border-dashed border-indigo-100 rounded-xl text-indigo-600 hover:bg-indigo-50 transition-all flex flex-col items-center group">
+                            <i class="fas fa-file-excel mb-2 text-2xl group-hover:scale-110 transition-transform"></i>
+                            <span class="text-xs font-bold uppercase">Registros de Entradas Sage</span>
+                        </button>
+                    </div>
+
+                    <!-- 2. XML de Entrada -->
+                    <div class="space-y-3">
+                        <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center">
+                            <i class="fas fa-file-invoice mr-2 text-emerald-500"></i> XML de Entrada
+                        </h2>
+                        <input type="file" id="xml-entries" multiple accept=".xml" class="hidden">
+                        <button id="btn-xml-entries" onclick="document.getElementById('xml-entries').click()" class="w-full py-6 border-2 border-dashed border-emerald-100 rounded-xl text-emerald-600 hover:bg-emerald-50 transition-all flex flex-col items-center group">
+                            <i class="fas fa-cloud-upload-alt mb-2 text-2xl group-hover:scale-110 transition-transform"></i>
+                            <span class="text-xs font-bold uppercase">XML de Entrada</span>
+                        </button>
+                    </div>
+
+                    <!-- 3. XML Referenciadas -->
+                    <div class="space-y-3">
+                        <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center">
+                            <i class="fas fa-check-double mr-2 text-orange-500"></i> XML Referenciadas
+                        </h2>
+                        <input type="file" id="xml-refs" multiple accept=".xml" class="hidden">
+                        <button id="btn-xml-refs" onclick="document.getElementById('xml-refs').click()" class="w-full py-6 border-2 border-dashed border-orange-100 rounded-xl text-orange-600 hover:bg-orange-50 transition-all flex flex-col items-center group">
+                            <i class="fas fa-file-import mb-2 text-2xl group-hover:scale-110 transition-transform"></i>
+                            <span class="text-xs font-bold uppercase">XML Referenciadas</span>
+                        </button>
+                    </div>
+
+                    <!-- 4. Relatórios Sage (Impostos) -->
+                    <div class="space-y-3">
+                        <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center">
+                            <i class="fas fa-calculator mr-2 text-purple-500"></i> Relatórios dos Itens da Nota Sage
+                        </h2>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="document.getElementById('erp-tax-icms').click()" id="btn-icms" class="py-2 px-2 border border-slate-100 rounded-lg text-slate-600 hover:border-purple-400 hover:bg-purple-50 transition-all text-[9px] font-bold uppercase flex items-center justify-between">
+                                ICMS <i class="fas fa-upload opacity-30"></i>
+                            </button>
+                            <button onclick="document.getElementById('erp-tax-ipi').click()" id="btn-ipi" class="py-2 px-2 border border-slate-100 rounded-lg text-slate-600 hover:border-purple-400 hover:bg-purple-50 transition-all text-[9px] font-bold uppercase flex items-center justify-between">
+                                IPI <i class="fas fa-upload opacity-30"></i>
+                            </button>
+                            <button onclick="document.getElementById('erp-tax-pis').click()" id="btn-pis" class="py-2 px-2 border border-slate-100 rounded-lg text-slate-600 hover:border-purple-400 hover:bg-purple-50 transition-all text-[9px] font-bold uppercase flex items-center justify-between">
+                                PIS <i class="fas fa-upload opacity-30"></i>
+                            </button>
+                            <button onclick="document.getElementById('erp-tax-cofins').click()" id="btn-cofins" class="py-2 px-2 border border-slate-100 rounded-lg text-slate-600 hover:border-purple-400 hover:bg-purple-50 transition-all text-[9px] font-bold uppercase flex items-center justify-between">
+                                COFINS <i class="fas fa-upload opacity-30"></i>
+                            </button>
+                            <button onclick="document.getElementById('erp-tax-st').click()" id="btn-st" class="col-span-2 py-2 px-2 border border-slate-100 rounded-lg text-slate-600 hover:border-purple-400 hover:bg-purple-50 transition-all text-[9px] font-bold uppercase flex items-center justify-center gap-2">
+                                ICMS ST <i class="fas fa-upload opacity-30"></i>
+                            </button>
+                        </div>
+                        <!-- Inputs ocultos para os relatórios -->
+                        <input type="file" id="erp-tax-icms" accept=".xlsx, .xls, .csv, .skl" class="hidden" data-tax="ICMS">
+                        <input type="file" id="erp-tax-ipi" accept=".xlsx, .xls, .csv, .skl" class="hidden" data-tax="IPI">
+                        <input type="file" id="erp-tax-pis" accept=".xlsx, .xls, .csv, .skl" class="hidden" data-tax="PIS">
+                        <input type="file" id="erp-tax-cofins" accept=".xlsx, .xls, .csv, .skl" class="hidden" data-tax="COFINS">
+                        <input type="file" id="erp-tax-st" accept=".xlsx, .xls, .csv, .skl" class="hidden" data-tax="ST">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Área de Diagnóstico ERP -->
+        <div id="tab-diag" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+                <div class="bg-amber-600 px-6 py-4 flex justify-between items-center">
+                    <h3 class="text-white font-bold flex items-center gap-2">
+                        <i class="fas fa-database"></i>
+                        DADOS BRUTOS LIDOS DO SAGE (SLK)
+                    </h3>
+                    <p class="text-amber-100 text-xs italic">Use esta aba para confirmar se o sistema leu a NF e o Produto corretamente.</p>
+                </div>
+                <div class="p-4 bg-amber-50 border-b border-amber-100 flex gap-4">
+                    <select id="diag-tax-filter" onchange="renderDiagnostico()" class="text-xs p-2 rounded border border-amber-200">
+                        <option value="ICMS">VER ICMS</option>
+                        <option value="IPI">VER IPI</option>
+                        <option value="PIS">VER PIS</option>
+                        <option value="COFINS">VER COFINS</option>
+                        <option value="ST">VER ICMS ST</option>
+                    </select>
+                </div>
+                <div class="overflow-x-auto max-h-[70vh]">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky top-0 bg-slate-100 text-slate-600 text-[10px] uppercase font-black">
+                            <tr class="divide-x divide-slate-200">
+                                <th class="px-4 py-3">NF no Sistema</th>
+                                <th class="px-4 py-3">Chave de Busca (NF_Valor)</th>
+                                <th class="px-4 py-3">Código Produto</th>
+                                <th class="px-4 py-3 text-right">Valor Imposto</th>
+                                <th class="px-4 py-3 text-right">Valor Produto</th>
+                            </tr>
+                        </thead>
+                        <tbody id="diag-erp-body" class="text-[11px] divide-y divide-slate-100">
+                            <tr><td colspan="5" class="p-10 text-center text-slate-400">Carregue um relatório na aba 1 para ver os dados aqui.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Área da Planilha de Conferência Global (Full Width) -->
+        <div id="tab-audit" class="hidden space-y-6">
+            <div class="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+                <div class="bg-slate-800 px-6 py-4 flex justify-between items-center">
+                    <h3 class="text-white font-bold flex items-center gap-2">
+                        <i class="fas fa-list-check text-emerald-400"></i>
+                        PLANILHA DE CONFERÊNCIA GLOBAL
+                    </h3>
+                    <div class="flex items-center gap-4">
+                        <div class="flex items-center gap-2 bg-slate-700 px-3 py-1.5 rounded-lg border border-slate-600">
+                            <span class="text-[10px] font-black text-slate-400 uppercase">Analisar:</span>
+                            <select id="audit-tax-filter" onchange="runAuditoria()" class="bg-transparent text-white text-xs font-bold outline-none cursor-pointer">
+                                <option value="ALL" class="bg-slate-800">TODOS JUNTOS</option>
+                                <option value="ICMS" class="bg-slate-800">ICMS</option>
+                                <option value="ST" class="bg-slate-800">ICMS ST</option>
+                                <option value="IPI" class="bg-slate-800">IPI</option>
+                                <option value="PIS" class="bg-slate-800">PIS</option>
+                                <option value="COFINS" class="bg-slate-800">COFINS</option>
+                            </select>
+                        </div>
+                        <div class="flex gap-4 text-xs text-slate-400">
+                            <span class="flex items-center gap-1"><i class="fas fa-square text-emerald-500"></i> OK</span>
+                            <span class="flex items-center gap-1"><i class="fas fa-square text-red-500"></i> Divergência</span>
+                            <span class="flex items-center gap-1"><i class="fas fa-square text-orange-500"></i> Pendente</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="overflow-x-auto max-h-[75vh]">
+                    <table class="w-full text-left border-collapse">
+                            <thead class="sticky top-0 bg-slate-100 text-slate-700 text-[11px] uppercase font-bold z-10 shadow-sm">
+                                <tr class="divide-x divide-slate-200">
+                                <th rowspan="2" class="px-2 py-3 border-r text-left w-20">NF</th>
+                                <th rowspan="2" class="px-4 py-3 border-r min-w-[420px]">Chave de Acesso</th>
+                                <th rowspan="2" class="px-4 py-3 border-r">Produto</th>
+                                    <th rowspan="2" class="px-4 py-3 text-center border-r">Qtd</th>
+                                    <th rowspan="2" class="px-4 py-3 text-right border-r">Vlr Item</th>
+                                    <th colspan="4" class="px-4 py-1 text-center border-r bg-emerald-50/50">ICMS</th>
+                                    <th colspan="4" class="px-4 py-1 text-center border-r bg-red-50/50">ICMS ST</th>
+                                    <th colspan="4" class="px-4 py-1 text-center border-r bg-blue-50/50">IPI</th>
+                                    <th colspan="4" class="px-4 py-1 text-center border-r bg-amber-50/50">PIS</th>
+                                    <th colspan="4" class="px-4 py-1 text-center border-r bg-purple-50/50">COFINS</th>
+                                    <th rowspan="2" class="px-2 py-3 text-center w-24 bg-slate-100">Status Geral</th>
+                                </tr>
+                                <tr class="divide-x divide-slate-200 border-t border-slate-200 bg-slate-50/50">
+                                    <!-- ICMS -->
+                                    <th class="px-1 py-1 text-[10px] text-center">DV</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">VND</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">ERP</th>
+                                    <th class="px-1 py-1 text-[10px] text-center border-r">Status</th>
+                                    <!-- ICMS ST -->
+                                    <th class="px-1 py-1 text-[10px] text-center">DV</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">VND</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">ERP</th>
+                                    <th class="px-1 py-1 text-[10px] text-center border-r">Status</th>
+                                    <!-- IPI -->
+                                    <th class="px-1 py-1 text-[10px] text-center">DV</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">VND</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">ERP</th>
+                                    <th class="px-1 py-1 text-[10px] text-center border-r">Status</th>
+                                    <!-- PIS -->
+                                    <th class="px-1 py-1 text-[10px] text-center">DV</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">VND</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">ERP</th>
+                                    <th class="px-1 py-1 text-[10px] text-center border-r">Status</th>
+                                    <!-- COFINS -->
+                                    <th class="px-1 py-1 text-[10px] text-center">DV</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">VND</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">ERP</th>
+                                    <th class="px-1 py-1 text-[10px] text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="master-audit-body" class="text-[11px] divide-y divide-slate-100 bg-white">
+                                <tr>
+                                    <td colspan="9" class="p-20 text-center text-slate-300">
+                                        <i class="fas fa-folder-open text-6xl mb-4 block opacity-20"></i>
+                                        Aguardando processamento de dados...
+                                    </td>
+                                </tr>
+                </div>
+            </div>
+        </div>
+
+        <!-- Painel Lateral de Notas Pendentes (Drawer) -->
+        <div id="pending-drawer" class="fixed inset-y-0 right-0 w-[450px] bg-white shadow-2xl transform translate-x-full transition-transform duration-300 ease-in-out z-50 flex flex-col border-l border-slate-200">
+            <div class="p-6 bg-slate-900 text-white flex justify-between items-center">
+                <div>
+                    <h2 class="text-xl font-bold">Notas Originais</h2>
+                    <p class="text-slate-400 text-xs">Baixe os XMLs que faltam no portal</p>
+                </div>
+                <button onclick="togglePendingPanel()" class="text-slate-400 hover:text-white text-2xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="pending-keys-list" class="flex-1 overflow-y-auto p-6 space-y-3 bg-slate-50">
+                <!-- Chaves aqui -->
+            </div>
+
+            <div class="p-6 border-t border-slate-100 bg-white">
+                <button id="btn-open-all" onclick="openAllPending()" 
+                    class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-black py-4 rounded-xl shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-3 group">
+                    <i class="fas fa-layer-group group-hover:scale-110 transition-transform"></i>
+                    ABRIR TODAS NO PORTAL
+                </button>
+                <p class="text-[10px] text-slate-400 mt-3 text-center leading-relaxed">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    O navegador pode bloquear pop-ups. <br>Permita o acesso se necessário.
+                </p>
+            </div>
+            <div class="p-6 border-t bg-white">
+                <button onclick="document.getElementById('xml-refs').click()" class="w-full py-4 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-100 transition-all">
+                    JÁ BAIXEI! IMPORTAR XMLs AGORA
+                </button>
+            </div>
+        </div>
+
+        <!-- Overlay para o Drawer -->
+        <div id="drawer-overlay" onclick="togglePendingPanel()" class="fixed inset-0 bg-black/50 hidden z-40 backdrop-blur-sm"></div>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>
