@@ -143,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const workbook = XLSX.read(data, { type: 'array' });
                 const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, raw: false });
                 
-                erpData.clear();
+                if (!isIncremental) erpData.clear();
                 let currentCfop = '---';
                 let count = 0;
 
@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     
                     console.log(`[DEBUG] Lendo relatório ${taxType}. Total de linhas: ${rows.length}`);
                     
-                    erpTaxData[taxType].clear();
+                    if (!isIncremental) erpTaxData[taxType].clear();
                     let currentNF = '';
                     let countItems = 0;
 
@@ -273,6 +273,10 @@ document.addEventListener('DOMContentLoaded', () => {
 // 2. Processar XMLs de Entrada
 document.getElementById('xml-entries')?.addEventListener('change', async (e) => {
     const files = Array.from(e.target.files);
+    if (!isIncremental) {
+        returnNotes = [];
+        document.getElementById('count-ret-pending').textContent = '0';
+    }
     for (const file of files) {
         const text = await file.text();
         const parser = new DOMParser();
@@ -307,6 +311,10 @@ document.getElementById('xml-entries')?.addEventListener('change', async (e) => 
 // 4. Carregar XMLs Referenciados
 document.getElementById('xml-refs')?.addEventListener('change', async (e) => {
     const files = Array.from(e.target.files);
+    if (!isIncremental) {
+        originalNotes.clear();
+        document.getElementById('count-orig-pending').textContent = '0';
+    }
     for (const file of files) {
         const text = await file.text();
         const parser = new DOMParser();
