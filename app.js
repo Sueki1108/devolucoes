@@ -409,29 +409,6 @@ function processNextPending(btn) {
     }
 }
 
-function processNextPending(btn) {
-    const modal = btn.closest('.fixed');
-    const rows = Array.from(modal.querySelectorAll('.group'));
-    const nextRow = rows.find(row => !row.dataset.processed);
-    
-    if (nextRow) {
-        const chave = nextRow.dataset.chave;
-        const rowBtn = nextRow.querySelector('button');
-        openPortalAndCopy(chave, rowBtn);
-        nextRow.dataset.processed = "true";
-        nextRow.classList.add('opacity-40', 'bg-slate-100');
-        
-        // Atualiza contador no topo
-        const counter = modal.querySelector('#pending-counter');
-        const remaining = rows.filter(r => !r.dataset.processed).length;
-        if (counter) counter.textContent = `${remaining} RESTANTES`;
-        
-        if (remaining === 0) {
-            alert("Todas as notas da lista foram processadas!");
-        }
-    }
-}
-
 function showPendingNotes(type) {
     const pending = [];
     

@@ -1,0 +1,8 @@
+# Ignorar arquivos de dados e planilhas
+*.xml
+*.slk
+*.xlsx
+*.xls
+*.csv
+NFE Unificado/
+.~lock.*
